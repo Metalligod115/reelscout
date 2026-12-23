@@ -1,11 +1,8 @@
 ﻿import http from "node:http";
 import fs from "node:fs";
 if (fs.existsSync(".env")) process.loadEnvFile();
-const { TMDB_KEY, WATCHMODE_KEY, SCORES_FILE, PORT = 4173 } = process.env;
+const { TMDB_KEY, WATCHMODE_KEY, PORT = 4173 } = process.env;
 const live = Boolean(TMDB_KEY && WATCHMODE_KEY);
-const scores = SCORES_FILE
-  ? JSON.parse(fs.readFileSync(SCORES_FILE, "utf8").replace(/^\uFEFF/, ""))
-  : {};
 const demo = JSON.parse(fs.readFileSync("catalog.json", "utf8"));
 const demoLogos = {
   Max: "max_100px.png",
@@ -92,7 +89,6 @@ const tmdb = (path, params = {}) =>
 const picture = (path, size = "w342") =>
   path ? "https://image.tmdb.org/t/p/" + size + path : null;
 function movie(m) {
-  const rating = scores[m.id];
   return {
     id: m.id,
     title: m.title,
@@ -102,14 +98,8 @@ function movie(m) {
     overview: m.overview,
     runtime: m.runtime,
     genres: m.genres?.map((g) => g.name),
-    score:
-      Number.isInteger(rating?.score) &&
-      rating.score >= 0 &&
-      rating.score <= 100 &&
-      /^https:\/\/www\.rottentomatoes\.com\/m\//.test(rating.url)
-        ? rating.score
-        : null,
-    url: rating?.url,
+    audienceRating:
+      m.vote_count > 0 && Number.isFinite(m.vote_average) ? m.vote_average : null,
   };
 }
 const cache = new Map();

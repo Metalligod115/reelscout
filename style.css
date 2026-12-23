@@ -465,6 +465,16 @@ footer a {
 .detail h1 {
   font-size: 44px;
 }
+.letterboxd-ratings {
+  margin-top: 30px;
+  max-width: 390px;
+}
+.letterboxd-ratings iframe {
+  display: block;
+  border: 0;
+  border-radius: 12px;
+  margin-bottom: 8px;
+}
 .provider-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));

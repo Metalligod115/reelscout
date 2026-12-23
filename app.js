@@ -41,11 +41,13 @@ function saveButton(m) {
   return `<button class="save" data-save="${m.id}" aria-label="${active ? "Remove from" : "Add to"} watchlist" aria-pressed="${active}">${icon("bookmark", active)}</button>`;
 }
 function score(m) {
+  if (live) {
+    return m.audienceRating == null
+      ? ""
+      : `<span class="score">TMDB ★ ${m.audienceRating.toFixed(1)}/10</span>`;
+  }
   if (m.score == null) return "Score unavailable";
-  const label = `<span class="score" title="${live ? "Rotten Tomatoes Tomatometer" : "Sample critics score"}">🍅 ${m.score}%</span>`;
-  return live
-    ? `<a target="_blank" rel="noopener" href="${esc(m.url)}">${label} Rotten Tomatoes</a>`
-    : label;
+  return `<span class="score" title="Sample critics score">🍅 ${m.score}%</span>`;
 }
 function meta(m) {
   const mins = parseInt(m.runtime);
@@ -162,7 +164,13 @@ function showProviderLogo(image) {
 async function detail(id, v) {
   const m = await api("movie", id);
   if (v !== version) return;
-  main.innerHTML = `<a class="home" href="#">‹ Discover</a><section class="detail">${poster(m)}<div><h1>${esc(m.title)}</h1>${meta(m)}<p>${esc(m.overview)}</p>Directed by ${people(m.directors)}<p>Cast &nbsp; ${people(m.cast)}</p><div class="actions"><h2>Where to watch · US</h2>${saveButton(m)}</div><div id="providers">Checking availability…</div></div></section>`;
+  const filmPath = (live ? "tmdb/" : "imdb/") + urlId(m.id);
+  main.innerHTML = `<a class="home" href="#">‹ Discover</a><section class="detail">${poster(m)}<div><h1>${esc(m.title)}</h1>${meta(m)}<p>${esc(m.overview)}</p>Directed by ${people(m.directors)}<p>Cast &nbsp; ${people(m.cast)}</p><div class="actions"><h2>Where to watch · US</h2>${saveButton(m)}</div><div id="providers">Checking availability…</div>
+    <section class="letterboxd-ratings" aria-labelledby="letterboxd-heading">
+      <h2 id="letterboxd-heading">Letterboxd ratings</h2>
+      <iframe title="Letterboxd ratings for ${esc(m.title)}" src="https://embed.letterboxd.com/${filmPath}/embed-histogram/?noTitle=true" width="100%" height="145" loading="lazy"></iframe>
+      <a href="https://letterboxd.com/${filmPath}/" target="_blank" rel="noopener">View on Letterboxd ↗</a>
+    </section></div></section>`;
   try {
     const rows = await api("sources", id);
     if (v !== version) return;
@@ -196,12 +204,13 @@ async function detail(id, v) {
 async function person(id, v) {
   const p = await api("person", id);
   if (v !== version) return;
+  const rating = live ? "audienceRating" : "score";
   const movies = p.movies.sort(
     (a, b) =>
-      (b.score ?? -1) - (a.score ?? -1) ||
+      (b[rating] ?? -1) - (a[rating] ?? -1) ||
       Number(b.year || 0) - Number(a.year || 0),
   );
-  main.innerHTML = `<a class="home" href="#">‹ Discover</a><h1>${esc(p.name)}</h1><p>Filmography · Highest ${live ? "Tomatometer" : "sample critics"} scores first</p><div class="filters"><select aria-label="Role"><option value="">All roles</option><option value="acting">Acting</option><option value="directing">Directing</option></select><label><input type="checkbox"> Streaming now</label></div><section id="credits"></section>`;
+  main.innerHTML = `<a class="home" href="#">‹ Discover</a><h1>${esc(p.name)}</h1><p>Filmography · Highest ${live ? "TMDB audience ratings" : "sample critics scores"} first</p><div class="filters"><select aria-label="Role"><option value="">All roles</option><option value="acting">Acting</option><option value="directing">Directing</option></select><label><input type="checkbox"> Streaming now</label></div><section id="credits"></section>`;
   const available = new Map();
   let loading = false,
     failed = false;
