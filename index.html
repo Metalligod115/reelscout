@@ -27,12 +27,24 @@
             <path d="m15 15 6 6" /></svg
           ><input
             aria-label="Search movies, actors, or directors"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="search-options"
             placeholder="Search movies, actors, or directors..."
             autocomplete="off"
-          /><button type="button" id="clear" aria-label="Clear search">
+            maxlength="120"
+          /><button type="button" id="clear" aria-label="Focus search">
             /
           </button>
-          <section id="results" hidden></section>
+          <section id="results" hidden>
+            <div id="search-status" role="status"></div>
+            <div
+              id="search-options"
+              role="listbox"
+              aria-label="Search results"
+            ></div>
+          </section>
         </form>
         <a href="#list" id="list"></a
         ><button id="region" aria-label="United States catalog information">
@@ -45,6 +57,15 @@
     <dialog>
       <button id="close" aria-label="Close">×</button>
       <article></article>
+    </dialog>
+    <dialog id="trailer-dialog" aria-labelledby="trailer-title">
+      <div class="trailer-header">
+        <h2 id="trailer-title"></h2>
+        <button id="close-trailer" aria-label="Close trailer" autofocus>
+          ×
+        </button>
+      </div>
+      <div id="trailer-player"></div>
     </dialog>
   </body>
 </html>
