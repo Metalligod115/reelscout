@@ -224,7 +224,7 @@ async function person(id, v) {
       (b[rating] ?? -1) - (a[rating] ?? -1) ||
       Number(b.year || 0) - Number(a.year || 0),
   );
-  main.innerHTML = `<a class="home" href="#">‹ Discover</a><h1>${esc(p.name)}</h1><p>${p.featuresOnly ? "Released feature films" : "Filmography"} · Highest ${live ? "TMDB audience ratings" : "sample critics scores"} first</p><div class="filters"><select aria-label="Role"><option value="">All roles</option><option value="acting">Acting</option><option value="directing">Directing</option></select><label><input type="checkbox"> Streaming now</label></div><section id="credits"></section>`;
+  main.innerHTML = `<a class="home" href="#">‹ Discover</a><h1>${esc(p.name)}</h1><p>Theatrical releases · Highest ${live ? "TMDB audience ratings" : "sample critics scores"} first</p><div class="filters"><select aria-label="Role"><option value="">All roles</option><option value="acting">Acting</option><option value="directing">Directing</option></select><label><input type="checkbox"> Streaming now</label></div><section id="credits"></section>`;
   const available = new Map();
   let loading = false,
     failed = false;
