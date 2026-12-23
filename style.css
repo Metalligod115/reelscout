@@ -301,7 +301,6 @@ p {
 }
 .cta,
 .save,
-.provider,
 select {
   height: 48px;
   padding: 0 22px;
@@ -320,8 +319,7 @@ select {
 }
 .save,
 .controls button,
-select,
-.provider {
+select {
   background: #ffffff10;
   border: 1px solid #ffffff30;
   color: white;
@@ -467,10 +465,56 @@ footer a {
 .detail h1 {
   font-size: 44px;
 }
+.provider-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px;
+}
 .provider {
-  display: inline-flex;
+  --provider-color: #8291ae;
+  --provider-border: color-mix(in srgb, var(--provider-color) 46%, #1b2130);
+  display: flex;
   align-items: center;
-  margin: 0 10px 10px 0;
+  gap: 12px;
+  min-height: 68px;
+  padding: 10px 14px;
+  border: 1px solid var(--provider-border);
+  border-radius: 13px;
+  color: #f7f8fb;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--provider-color) 24%, #10151f), #10151f 95%);
+  font-weight: 800;
+}
+.provider:hover,
+.provider:focus-visible {
+  color: white;
+  border-color: var(--provider-color);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--provider-color) 35%, #10151f), #10151f 95%);
+}
+.provider-logo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #10151f;
+  font-size: 19px;
+}
+.provider-logo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #10151f;
+}
+.provider-name {
+  overflow-wrap: anywhere;
+}
+.provider-arrow {
+  margin-left: auto;
+  color: #d7dce8;
 }
 .filters {
   margin: 24px 0;

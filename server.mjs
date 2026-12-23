@@ -7,6 +7,17 @@ const scores = SCORES_FILE
   ? JSON.parse(fs.readFileSync(SCORES_FILE, "utf8").replace(/^\uFEFF/, ""))
   : {};
 const demo = JSON.parse(fs.readFileSync("catalog.json", "utf8"));
+const demoLogos = {
+  Max: "max_100px.png",
+  Netflix: "netflix_100px.png",
+  "Paramount+": "paramountPlus_100px.png",
+  Prime: "prime_video_100px.png",
+  Hulu: "hulu_100px.png",
+  Tubi: "tubi_100px.png",
+  Pluto: "391_generic_v4.png",
+  Peacock: "peacock_100px.png",
+  "Disney+": "disneyPlus_100px.png",
+};
 demo[0].overview =
   "Paul Atreides unites with Chani and the Fremen on a warpath of revenge against the conspirators who destroyed his family.";
 demo[0].genres = ["Sci-Fi", "Adventure"];
@@ -66,8 +77,8 @@ function demoApi(route, id) {
     return { name, id: name };
   }
 }
-async function json(url) {
-  const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
+async function json(url, headers) {
+  const r = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
   if (!r.ok) throw Error(String(r.status));
   return r.json();
 }
@@ -102,6 +113,25 @@ function movie(m) {
   };
 }
 const cache = new Map();
+let providerCatalog;
+async function providerLogo(id) {
+  if (!live) {
+    return Object.hasOwn(demoLogos, id)
+      ? "https://cdn.watchmode.com/provider_logos/" + demoLogos[id]
+      : null;
+  }
+  if (!/^\d+$/.test(id)) return null;
+  if (!providerCatalog || providerCatalog.expires <= Date.now()) {
+    const data = json("https://api.watchmode.com/v1/sources/?regions=US", {
+      "X-API-Key": WATCHMODE_KEY,
+    }).then((rows) => new Map(rows.map((row) => [String(row.id), row.logo_100px])));
+    providerCatalog = { data, expires: Date.now() + 24 * 3600000 };
+    data.catch(() => {
+      if (providerCatalog.data === data) providerCatalog.expires = Date.now() + 60000;
+    });
+  }
+  return (await providerCatalog.data).get(id);
+}
 async function sources(id) {
   const cached = cache.get(id);
   if (cached?.expires > Date.now()) return cached.data;
@@ -115,6 +145,7 @@ async function sources(id) {
     for (const r of rows) {
       if (r.region !== "US" || !["sub", "free"].includes(r.type)) continue;
       found.set(r.source_id + "-" + r.type, {
+        id: r.source_id,
         name: r.name,
         free: r.type === "free",
         link: r.web_url,
@@ -185,6 +216,22 @@ http
     try {
       const url = new URL(req.url, "http://localhost");
       const path = url.pathname.slice(1) || "index.html";
+      if (path === "provider-logo") {
+        const logo = await providerLogo(url.searchParams.get("id") || "");
+        if (!/^https:\/\/cdn\.watchmode\.com\/(?:provider_logos|logos)\/[\w.-]+\.(?:png|jpe?g|webp)$/i.test(logo)) {
+          return res.writeHead(404).end();
+        }
+        const image = await fetch(logo, {
+          redirect: "error",
+          signal: AbortSignal.timeout(5000),
+        });
+        const type = image.headers.get("content-type");
+        if (!image.ok || !/^image\/(png|jpeg|webp)$/.test(type)) {
+          return res.writeHead(404).end();
+        }
+        res.writeHead(200, { "Content-Type": type, "Cache-Control": "public, max-age=86400" });
+        return res.end(Buffer.from(await image.arrayBuffer()));
+      }
       if (path.startsWith("api/")) {
         const result = await (live ? liveApi : demoApi)(
           path.slice(4),

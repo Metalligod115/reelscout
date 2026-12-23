@@ -119,6 +119,46 @@ function serviceLink(s, title) {
     : "https://www.google.com/search?q=" +
         urlId(s.name + " " + title + " watch movie");
 }
+const providerColors = [
+  [/netflix|youtube|tnt/i, "#ef424c"],
+  [/\bmax\b|\bhbo\b/i, "#9381ff"],
+  [/prime|paramount|directv|tbs|roku/i, "#63b1ff"],
+  [/hulu|trutv/i, "#42e994"],
+  [/tubi|peacock|pluto/i, "#f7da57"],
+  [/disney/i, "#4fdfd2"],
+  [/apple/i, "#d5dae4"],
+];
+
+function providerCard(service, title) {
+  const color = providerColors.find(([pattern]) =>
+    pattern.test(service.name),
+  )?.[1];
+  return `<a class="provider" target="_blank" rel="noopener" href="${esc(serviceLink(service, title))}" ${color ? `style="--provider-color: ${color}"` : ""}>
+    <span class="provider-logo"><span aria-hidden="true">${esc(service.name.trim()[0])}</span><img src="/provider-logo?id=${urlId(service.id ?? service.name)}" alt="" hidden></span>
+    <span class="provider-name">${esc(service.name)}</span><span class="provider-arrow" aria-hidden="true">↗</span>
+  </a>`;
+}
+
+function showProviderLogo(image) {
+  image.hidden = false;
+  const card = image.closest(".provider");
+  if (card.style.getPropertyValue("--provider-color")) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 10;
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  context.drawImage(image, 0, 0, 10, 10);
+  const pixels = context.getImageData(0, 0, 10, 10).data;
+  let strongest = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const [r, g, b, alpha] = pixels.subarray(i, i + 4);
+    const saturation = Math.max(r, g, b) - Math.min(r, g, b);
+    if (alpha < 200 || saturation <= strongest) continue;
+    strongest = saturation;
+    card.style.setProperty("--provider-color", `rgb(${r}, ${g}, ${b})`);
+  }
+}
+
 async function detail(id, v) {
   const m = await api("movie", id);
   if (v !== version) return;
@@ -131,19 +171,22 @@ async function detail(id, v) {
         .map((free) => {
           const links = rows
             .filter((s) => s.free === free)
-            .map(
-              (s) =>
-                `<a class="provider" target="_blank" rel="noopener" href="${esc(serviceLink(s, m.title))}">${esc(s.name)} ↗</a>`,
-            )
+            .map((s) => providerCard(s, m.title))
             .join("");
           return links
             ? "<h3>" +
                 (free ? "Free with ads" : "Subscription") +
-                "</h3>" +
-                links
+                '</h3><div class="provider-grid">' + links + "</div>"
             : "";
         })
         .join("") || "No U.S. streaming options listed.";
+    for (const image of $("#providers").querySelectorAll("img")) {
+      if (image.complete) {
+        if (image.naturalWidth) showProviderLogo(image);
+      } else {
+        image.addEventListener("load", () => showProviderLogo(image), { once: true });
+      }
+    }
   } catch {
     if (v === version)
       $("#providers").textContent =
