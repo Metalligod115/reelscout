@@ -20,6 +20,7 @@ demo[0].overview =
 demo[0].genres = ["Sci-Fi", "Adventure"];
 demo[44].score = null;
 const names = [...new Set(demo.flatMap((m) => [...m.cast, ...m.directors]))];
+const minimumFeatureRuntime = 41;
 const normalize = (s) =>
   s
     .normalize("NFD")
@@ -138,17 +139,27 @@ function demoApi(route, id) {
         cast: m.cast.map(person),
         directors: m.directors.map(person),
       };
-    case "person":
+    case "person": {
+      const featuresOnly = demo.some((m) => m.directors.includes(id));
       return {
         name: id,
+        featuresOnly,
         movies: demo
-          .filter((m) => credited(m, id))
+          .filter(
+            (m) =>
+              credited(m, id) &&
+              (!featuresOnly ||
+                (parseInt(m.runtime, 10) >= minimumFeatureRuntime &&
+                  Number(m.year) > 0 &&
+                  Number(m.year) <= new Date().getFullYear())),
+          )
           .map((m) => ({
             ...m,
             acting: m.cast.includes(id),
             directing: m.directors.includes(id),
           })),
       };
+    }
     case "sources":
       return m.service
         ? [{ name: m.service, free: ["Tubi", "Pluto"].includes(m.service) }]
@@ -172,6 +183,50 @@ const tmdb = (path, params = {}) =>
   );
 const picture = (path, size = "w342") =>
   path ? "https://image.tmdb.org/t/p/" + size + path : null;
+const featureDetails = new Map();
+function releaseDetails(id) {
+  const cached = featureDetails.get(id);
+  if (cached?.expires > Date.now()) return cached.data;
+  const data = tmdb("movie/" + id)
+    .then(({ runtime, release_date, video, status }) => ({
+      runtime,
+      release_date,
+      video,
+      status,
+    }))
+    .catch((error) => {
+      if (error.message === "404") return {};
+      featureDetails.delete(id);
+      throw error;
+    });
+  featureDetails.set(id, { data, expires: Date.now() + 24 * 3600000 });
+  return data;
+}
+async function releasedFeatures(movies) {
+  const today = new Date().toISOString().slice(0, 10);
+  const featureIds = new Set();
+  let next = 0;
+  async function checkCredits() {
+    while (next < movies.length) {
+      const movie = movies[next++];
+      const { runtime, release_date, video, status } = await releaseDetails(
+        movie.id,
+      );
+      if (
+        !video &&
+        status === "Released" &&
+        release_date &&
+        release_date <= today &&
+        runtime >= minimumFeatureRuntime
+      )
+        featureIds.add(movie.id);
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(6, movies.length) }, checkCredits),
+  );
+  return movies.filter((m) => featureIds.has(m.id));
+}
 function movie(m) {
   return {
     id: m.id,
@@ -332,12 +387,20 @@ async function liveApi(route, id) {
     const p = await tmdb("person/" + id, {
       append_to_response: "movie_credits",
     });
+    const directing = p.movie_credits.crew.filter((m) => m.job === "Director");
+    const featuresOnly =
+      p.known_for_department === "Directing" || directing.length > 0;
     const films = new Map();
     for (const m of p.movie_credits.cast)
       films.set(m.id, { ...movie(m), acting: true, character: m.character });
-    for (const m of p.movie_credits.crew.filter((m) => m.job === "Director"))
+    for (const m of directing)
       films.set(m.id, { ...(films.get(m.id) ?? movie(m)), directing: true });
-    return { name: p.name, movies: [...films.values()] };
+    const movies = [...films.values()];
+    return {
+      name: p.name,
+      featuresOnly,
+      movies: featuresOnly ? await releasedFeatures(movies) : movies,
+    };
   }
 }
 http
