@@ -1,0 +1,339 @@
+﻿const $ = (s) => document.querySelector(s);
+const main = $("main"),
+  input = $("input"),
+  results = $("#results"),
+  modal = $("dialog");
+const esc = (s) =>
+  String(s ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll('"', "&quot;");
+const urlId = encodeURIComponent;
+const paths = {
+  bookmark: "M6 4Q6 3 7 3H17Q18 3 18 4V21L12 17L6 21Z",
+  left: "M15 5L8 12L15 19",
+  right: "M9 5L16 12L9 19",
+  play: "M5 3L21 12L5 21Z",
+  trend: "M2 18L9 11L13 15L22 6M15 6H22V13",
+  star: "M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9Z",
+};
+function icon(name, fill = false) {
+  return `<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="${fill ? "currentColor" : "none"}" d="${paths[name]}"/></svg>`;
+}
+$("#list").innerHTML = icon("bookmark") + "<span>Watchlist</span>";
+async function api(route, id = "") {
+  const r = await fetch("/api/" + route + "?id=" + urlId(id));
+  if (!r.ok) throw Error();
+  return r.json();
+}
+let live,
+  films,
+  slide = 0,
+  version = 0,
+  searchVersion = 0,
+  timer,
+  storageKey,
+  saved;
+let known = new Map();
+function saveButton(m) {
+  known.set(String(m.id), m);
+  const active = !!saved[m.id];
+  return `<button class="save" data-save="${m.id}" aria-label="${active ? "Remove from" : "Add to"} watchlist" aria-pressed="${active}">${icon("bookmark", active)}</button>`;
+}
+function score(m) {
+  if (m.score == null) return "Score unavailable";
+  const label = `<span class="score" title="${live ? "Rotten Tomatoes Tomatometer" : "Sample critics score"}">🍅 ${m.score}%</span>`;
+  return live
+    ? `<a target="_blank" rel="noopener" href="${esc(m.url)}">${label} Rotten Tomatoes</a>`
+    : label;
+}
+function meta(m) {
+  const mins = parseInt(m.runtime);
+  return `<div class="meta">${[m.year, mins && Math.floor(mins / 60) + "h " + (mins % 60) + "m", m.genres?.slice(0, 2).join(", "), score(m)].filter(Boolean).join("<b>·</b>")}</div>`;
+}
+function poster(m) {
+  return m.poster
+    ? `<img src="${esc(m.poster)}" alt="">`
+    : '<div class="placeholder">No poster</div>';
+}
+function card(m) {
+  const role = [m.directing && "Director", m.acting && (m.character || "Actor")]
+    .filter(Boolean)
+    .join(" · ");
+  return `<div class="card"><a href="#movie/${m.id}">${poster(m)}<strong>${esc(m.title)}</strong></a>${saveButton(m)}<small>${esc(m.year)} ${score(m)}</small>${role ? `<small>${esc(role)}</small>` : ""}</div>`;
+}
+function grid(movies) {
+  return '<div class="grid">' + movies.map(card).join("") + "</div>";
+}
+function arrows(action) {
+  return ["left", "right"]
+    .map(
+      (dir, i) =>
+        `<button aria-label="${i ? "Next" : "Previous"} ${action}" data-${action}="${i ? 1 : -1}">${icon(dir)}</button>`,
+    )
+    .join("");
+}
+function feature() {
+  const m = films[slide];
+  const bg = live
+    ? m.background
+    : slide
+      ? "assets/" + m.id + "bg.jpg"
+      : "hero.jpg";
+  $("#hero").innerHTML =
+    `<img class="back" alt="" src="${esc(bg)}"><div class="copy"><label>${icon("star", true)} Featured movie</label><h1>${esc(m.title)}</h1>${meta(m)}<p>${esc(m.overview)}</p><div class="actions"><a class="cta" href="#movie/${m.id}">${icon("play", true)} Where to watch</a>${saveButton(m)}</div></div>
+ <div class="controls">${arrows("feature")}</div><div class="dots">${films
+   .slice(0, 3)
+   .map(
+     (f, i) =>
+       `<button aria-label="${esc(f.title)}" data-slide="${i}" class="${i === slide ? "on" : ""}"></button>`,
+   )
+   .join("")}</div>`;
+}
+function home() {
+  const trending = live
+    ? films.slice(3, 15)
+    : [4, 2, 7, 6, 3, 32, 5, 1, 34, 39, 13, 35].map((i) => films[i]);
+  main.innerHTML = `<section id="hero"></section><div class="heading"><h2>${icon("trend")} Trending now</h2><div class="controls">${arrows("movies")}</div></div><div class="rail">${trending.map(card).join("")}</div><h2>More to explore</h2>${grid(films.filter((m) => !trending.includes(m)))}`;
+  feature();
+}
+function people(list) {
+  return list
+    .map((p) => `<a href="#person/${urlId(p.id)}">${esc(p.name)}</a>`)
+    .join(", ");
+}
+function serviceLink(s, title) {
+  if (/^https?:\/\//.test(s.link)) return s.link;
+  const search = {
+    Netflix: "https://www.netflix.com/search?q=",
+    Prime: "https://www.amazon.com/s?k=",
+    Hulu: "https://www.hulu.com/search?q=",
+    Tubi: "https://tubitv.com/search/",
+    Max: "https://play.hbomax.com/search?q=",
+    "Paramount+": "https://www.paramountplus.com/search/?q=",
+    Peacock: "https://www.peacocktv.com/watch/search?q=",
+    Pluto: "https://pluto.tv/us/search?query=",
+  };
+  return search[s.name]
+    ? search[s.name] + urlId(title)
+    : "https://www.google.com/search?q=" +
+        urlId(s.name + " " + title + " watch movie");
+}
+async function detail(id, v) {
+  const m = await api("movie", id);
+  if (v !== version) return;
+  main.innerHTML = `<a class="home" href="#">‹ Discover</a><section class="detail">${poster(m)}<div><h1>${esc(m.title)}</h1>${meta(m)}<p>${esc(m.overview)}</p>Directed by ${people(m.directors)}<p>Cast &nbsp; ${people(m.cast)}</p><div class="actions"><h2>Where to watch · US</h2>${saveButton(m)}</div><div id="providers">Checking availability…</div></div></section>`;
+  try {
+    const rows = await api("sources", id);
+    if (v !== version) return;
+    $("#providers").innerHTML =
+      [false, true]
+        .map((free) => {
+          const links = rows
+            .filter((s) => s.free === free)
+            .map(
+              (s) =>
+                `<a class="provider" target="_blank" rel="noopener" href="${esc(serviceLink(s, m.title))}">${esc(s.name)} ↗</a>`,
+            )
+            .join("");
+          return links
+            ? "<h3>" +
+                (free ? "Free with ads" : "Subscription") +
+                "</h3>" +
+                links
+            : "";
+        })
+        .join("") || "No U.S. streaming options listed.";
+  } catch {
+    if (v === version)
+      $("#providers").textContent =
+        "Availability unavailable. Try again later.";
+  }
+}
+async function person(id, v) {
+  const p = await api("person", id);
+  if (v !== version) return;
+  const movies = p.movies.sort(
+    (a, b) =>
+      (b.score ?? -1) - (a.score ?? -1) ||
+      Number(b.year || 0) - Number(a.year || 0),
+  );
+  main.innerHTML = `<a class="home" href="#">‹ Discover</a><h1>${esc(p.name)}</h1><p>Filmography · Highest ${live ? "Tomatometer" : "sample critics"} scores first</p><div class="filters"><select aria-label="Role"><option value="">All roles</option><option value="acting">Acting</option><option value="directing">Directing</option></select><label><input type="checkbox"> Streaming now</label></div><section id="credits"></section>`;
+  const available = new Map();
+  let loading = false,
+    failed = false;
+  function render() {
+    const role = $("select").value,
+      only = $("[type=checkbox]").checked;
+    const filtered = movies.filter(
+      (m) => (!role || m[role]) && (!only || available.get(m.id)),
+    );
+    $("#credits").innerHTML =
+      (only && loading
+        ? "Checking availability…"
+        : only && failed
+          ? "Some availability data could not be loaded."
+          : "") +
+      (filtered.length ? grid(filtered) : loading ? "" : "No matching movies.");
+  }
+  $("select").onchange = render;
+  $("[type=checkbox]").onchange = async (e) => {
+    if (!e.target.checked || loading) {
+      render();
+      return;
+    }
+    loading = true;
+    failed = false;
+    render();
+    const pending = movies.filter((m) => !available.has(m.id));
+    async function worker() {
+      while (pending.length && version === v && $("[type=checkbox]").checked) {
+        const m = pending.shift();
+        try {
+          available.set(m.id, (await api("sources", m.id)).length > 0);
+        } catch {
+          failed = true;
+          pending.length = 0;
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: 4 }, worker));
+    loading = false;
+    if (version === v) render();
+  };
+  render();
+}
+function reset() {
+  searchVersion++;
+  clearTimeout(timer);
+  results.hidden = true;
+  input.value = "";
+  $("#clear").textContent = "/";
+}
+async function route() {
+  const v = ++version;
+  reset();
+  window.scrollTo(0, 0);
+  const [page, raw] = location.hash.slice(1).split("/");
+  main.textContent = "Loading…";
+  try {
+    const id = decodeURIComponent(raw || "");
+    if (page === "movie") await detail(id, v);
+    else if (page === "person") await person(id, v);
+    else if (page === "list")
+      main.innerHTML =
+        "<h2>Watchlist</h2>" +
+        (Object.keys(saved).length
+          ? grid(Object.values(saved))
+          : "Save movies with the bookmark button.");
+    else home();
+  } catch {
+    if (v === version)
+      main.innerHTML =
+        'Couldn’t load this page. <a href="#">Back to discover</a>';
+  }
+}
+let submittedSearch;
+input.oninput = () => {
+  const q = input.value.trim(),
+    v = ++searchVersion;
+  clearTimeout(timer);
+  if (!q) {
+    reset();
+    return;
+  }
+  $("#clear").textContent = "×";
+  results.hidden = false;
+  results.textContent = "Searching…";
+  timer = setTimeout(async () => {
+    try {
+      const { movies, people } = await api("search", q);
+      if (v !== searchVersion) return;
+      results.innerHTML =
+        (movies.length ? "<h3>Movies</h3>" : "") +
+          movies
+            .map(
+              (m) =>
+                `<a href="#movie/${m.id}">${poster(m)}${esc(m.title)} <small>${esc(m.year)}</small></a>`,
+            )
+            .join("") +
+          (people.length ? "<h3>People</h3>" : "") +
+          people
+            .map(
+              (p) =>
+                `<a href="#person/${urlId(p.id)}">${esc(p.name)} <small>${esc(p.known)}</small></a>`,
+            )
+            .join("") || "No matches in this catalog.";
+      if (submittedSearch === v) $("#results a")?.click();
+    } catch {
+      if (v === searchVersion)
+        results.textContent = "Search unavailable. Try again.";
+    }
+  }, 160);
+};
+$("form").onsubmit = (e) => {
+  e.preventDefault();
+  if (!results.hidden) {
+    submittedSearch = searchVersion;
+    $("#results a")?.click();
+  }
+};
+$("#clear").onclick = () => {
+  reset();
+  input.focus();
+};
+document.onkeydown = (e) => {
+  if (e.key === "Escape") reset();
+  if (e.key === "/" && document.activeElement !== input && !modal.open) {
+    e.preventDefault();
+    input.focus();
+  }
+};
+$("#region").onclick = () => modal.showModal();
+$("#close").onclick = () => modal.close();
+document.onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!e.target.closest("form") || e.target.closest("#results a")) reset();
+  if (!b) return;
+  const d = b.dataset;
+  if (d.save) {
+    if (saved[d.save]) delete saved[d.save];
+    else saved[d.save] = known.get(d.save);
+    localStorage.setItem(storageKey, JSON.stringify(saved));
+    if (location.hash === "#list") route();
+    else
+      document
+        .querySelectorAll('[data-save="' + d.save + '"]')
+        .forEach((el) => (el.outerHTML = saveButton(known.get(d.save))));
+  }
+  if (d.feature || d.slide) {
+    slide = d.slide ? Number(d.slide) : (slide + Number(d.feature) + 3) % 3;
+    feature();
+  }
+  if (d.movies)
+    $(".rail").scrollBy({
+      left: Number(d.movies) * ($(".rail").clientWidth + 20),
+      behavior: "smooth",
+    });
+};
+async function start() {
+  const data = await api("home");
+  live = data.live;
+  films = data.movies;
+  storageKey = "reelscout-" + live;
+  saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
+  $("footer").innerHTML = live
+    ? 'United States · Data from <a href="https://www.watchmode.com/">Watchmode</a> and TMDB'
+    : "Demo catalog · Sample scores and streaming listings · Movie information and artwork via Cinemeta and MetaHub";
+  $("article").innerHTML = live
+    ? '<h2>United States</h2>Subscription and free streaming availability via <a href="https://www.watchmode.com/">Watchmode</a>. <h3>Credits</h3><img width="100" alt="TMDB" src="https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8c0ed8a7980fe739306aac8ae7a690ac950b81c642490ab55e7e29e66e725547.svg"><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>'
+    : "<h2>US demo catalog</h2>Explore 45 movies with sample scores, streaming listings and selected credits. Service links open searches.";
+  $("#region").insertAdjacentHTML("beforeend", live ? "" : "<span>Demo</span>");
+  window.onhashchange = route;
+  await route();
+}
+start().catch(
+  () =>
+    (main.textContent =
+      "Cannot load the catalog. Check the API configuration and reload."),
+);

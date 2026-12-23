@@ -1,0 +1,50 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ReelScout — Find where to watch</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <a class="brand" href="#"
+          ><svg width="37" height="40" viewBox="0 0 40 40" fill="none">
+            <path
+              d="M6 29V8Q6 3 11 6L34 19Q37 21 33 24L12 36Q6 39 6 33"
+              stroke="currentColor"
+              stroke-width="5"
+              stroke-linecap="round"
+            />
+            <path d="M14 14L25 21L14 27Z" fill="currentColor" /></svg
+          >Reel<span>Scout</span></a
+        >
+        <form role="search">
+          <svg viewBox="0 0 24 24">
+            <circle cx="10" cy="10" r="7" />
+            <path d="m15 15 6 6" /></svg
+          ><input
+            aria-label="Search movies, actors, or directors"
+            placeholder="Search movies, actors, or directors..."
+            autocomplete="off"
+          /><button type="button" id="clear" aria-label="Clear search">
+            /
+          </button>
+          <section id="results" hidden></section>
+        </form>
+        <a href="#list" id="list"></a
+        ><button id="region" aria-label="United States catalog information">
+          <i></i> US
+        </button>
+      </nav>
+    </header>
+    <main>Loading movies…</main>
+    <footer></footer>
+    <dialog>
+      <button id="close" aria-label="Close">×</button>
+      <article></article>
+    </dialog>
+  </body>
+</html>
