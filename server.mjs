@@ -59,6 +59,7 @@ function searchResults(
   { query, title, year, explicitYear },
   demoMode,
 ) {
+  const term = normalize(query);
   const rankedMovies = movies
     .map((m) => {
       const names = [m.title, m.originalTitle].filter(Boolean);
@@ -74,14 +75,39 @@ function searchResults(
     })
     .filter(({ rank, eligible }) => eligible && (!demoMode || rank > 0))
     .sort((a, b) => b.rank - a.rank);
+  const exactMovie = rankedMovies[0]?.rank === 5;
   const rankedPeople = people
-    .map((p) => ({ item: p, rank: relevance(p.name, query) }))
+    .map((p) => {
+      const rank = relevance(p.name, query);
+      const directorName =
+        p.role === "Director" &&
+        term.length >= 4 &&
+        (rank === 4 || normalize(p.name).split(" ").at(-1) === term);
+      const directorMatch =
+        p.role === "Director" &&
+        term.length >= 4 &&
+        rank >= 2 &&
+        (!exactMovie || directorName);
+      return { item: p, rank, directorName, directorMatch };
+    })
     .filter(({ rank }) => !demoMode || rank > 0)
-    .sort((a, b) => b.rank - a.rank);
+    .sort(
+      (a, b) =>
+        Number(b.directorName) - Number(a.directorName) ||
+        b.rank - a.rank ||
+        Number(b.directorMatch) - Number(a.directorMatch),
+    );
+  const topPerson = rankedPeople[0];
   return {
     movies: rankedMovies.map(({ item }) => item),
     people: rankedPeople.map(({ item }) => item),
-    peopleFirst: (rankedPeople[0]?.rank ?? -1) > (rankedMovies[0]?.rank ?? -1),
+    peopleFirst:
+      !year &&
+      Boolean(
+        topPerson &&
+        (topPerson.directorMatch ||
+          topPerson.rank > (rankedMovies[0]?.rank ?? -1)),
+      ),
   };
 }
 const credited = (m, name) =>
@@ -95,6 +121,9 @@ function demoApi(route, id) {
       const people = names.map((name) => ({
         name,
         id: name,
+        role: demo.some((m) => m.directors.includes(name))
+          ? "Director"
+          : "Actor",
         known: demo
           .filter((m) => credited(m, name))
           .slice(0, 2)
