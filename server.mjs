@@ -4,6 +4,7 @@ if (fs.existsSync(".env")) process.loadEnvFile();
 const { TMDB_KEY, WATCHMODE_KEY, PORT = 4173 } = process.env;
 const live = Boolean(TMDB_KEY && WATCHMODE_KEY);
 const demo = JSON.parse(fs.readFileSync("catalog.json", "utf8"));
+const maximumShortRuntime = 40;
 const demoLogos = {
   Max: "max_100px.png",
   Netflix: "netflix_100px.png",
@@ -146,6 +147,7 @@ function demoApi(route, id) {
           .filter(
             (m) =>
               credited(m, id) &&
+              parseInt(m.runtime, 10) > maximumShortRuntime &&
               m.theatricalRelease &&
               m.theatricalRelease <= today,
           )
@@ -179,35 +181,36 @@ const tmdb = (path, params = {}) =>
   );
 const picture = (path, size = "w342") =>
   path ? "https://image.tmdb.org/t/p/" + size + path : null;
-const theatricalReleases = new Map();
-function firstTheatricalRelease(id) {
-  const cached = theatricalReleases.get(id);
+const theatricalFeatureReleases = new Map();
+function firstTheatricalFeatureRelease(id) {
+  const cached = theatricalFeatureReleases.get(id);
   if (cached?.expires > Date.now()) return cached.data;
-  const data = tmdb("movie/" + id + "/release_dates")
-    .then(({ results }) =>
-      results
+  const data = tmdb("movie/" + id, { append_to_response: "release_dates" })
+    .then(({ runtime, release_dates }) => {
+      if (!(runtime > maximumShortRuntime)) return null;
+      return release_dates?.results
         .flatMap((region) => region.release_dates)
         .filter((release) => release.type === 2 || release.type === 3)
         .map((release) => release.release_date?.slice(0, 10))
         .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date))
-        .sort()[0],
-    )
+        .sort()[0];
+    })
     .catch((error) => {
       if (error.message === "404") return null;
-      theatricalReleases.delete(id);
+      theatricalFeatureReleases.delete(id);
       throw error;
     });
-  theatricalReleases.set(id, { data, expires: Date.now() + 24 * 3600000 });
+  theatricalFeatureReleases.set(id, { data, expires: Date.now() + 24 * 3600000 });
   return data;
 }
-async function theatricallyReleased(movies) {
+async function theatricallyReleasedFeatures(movies) {
   const today = new Date().toISOString().slice(0, 10);
   const theatricalIds = new Set();
   let next = 0;
   async function checkCredits() {
     while (next < movies.length) {
       const movie = movies[next++];
-      const releaseDate = await firstTheatricalRelease(movie.id);
+      const releaseDate = await firstTheatricalFeatureRelease(movie.id);
       if (releaseDate && releaseDate <= today) theatricalIds.add(movie.id);
     }
   }
@@ -384,7 +387,7 @@ async function liveApi(route, id) {
       films.set(m.id, { ...(films.get(m.id) ?? movie(m)), directing: true });
     return {
       name: p.name,
-      movies: await theatricallyReleased([...films.values()]),
+      movies: await theatricallyReleasedFeatures([...films.values()]),
     };
   }
 }
